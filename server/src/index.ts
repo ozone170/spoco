@@ -1,0 +1,32 @@
+import express from 'express';
+import cors from 'cors';
+import { initDatabase } from './db/database';
+import weatherRouter from './routes/weather';
+import droughtRouter from './routes/drought';
+import alertsRouter from './routes/alerts';
+import telemetryRouter from './routes/telemetry';
+import pushRouter from './routes/push';
+import { startAlertCron } from './jobs/alertCron';
+
+const app = express();
+const PORT = Number(process.env.PORT) || 5000;
+
+app.use(cors());
+app.use(express.json());
+
+initDatabase();
+startAlertCron();
+
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok', service: 'BhumiGuard Weather & Disaster Engine', time: new Date().toISOString() });
+});
+
+app.use('/api/weather', weatherRouter);
+app.use('/api/drought', droughtRouter);
+app.use('/api/alerts', alertsRouter);
+app.use('/api/telemetry', telemetryRouter);
+app.use('/api/push', pushRouter);
+
+app.listen(PORT, () => {
+  console.log(`[SERVER] BhumiGuard API running on http://localhost:${PORT}`);
+});

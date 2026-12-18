@@ -1,0 +1,70 @@
+{
+  "appName": "BhumiGuard",
+  "tagline": "Weather, Drought & Disaster Early Warning",
+  "nav": {
+    "dashboard": "Dashboard",
+    "globe": "3D Globe",
+    "farmer": "Farmer Hub",
+    "history": "History",
+    "emergency": "Emergency Kit",
+    "about": "About Us",
+    "settings": "Settings"
+  },
+  "status": {
+    "offlineBanner": "Offline Mode — Last updated {{mins}} mins ago",
+    "online": "Live Feed Connected",
+    "installApp": "Install App",
+    "searchPlaceholder": "Search city or village...",
+    "useMyLocation": "GPS Locate"
+  },
+  "threat": {
+    "Normal": "Normal Conditions",
+    "Advisory": "Weather / Drought Advisory",
+    "Warning": "Active Weather Warning",
+    "Emergency": "RED ALERT — EMERGENCY",
+    "speakAlert": "Speak Alert",
+    "stopVoice": "Mute Voice",
+    "replayAlert": "Replay Voice"
+  },
+  "weather": {
+    "feelsLike": "Feels Like",
+    "humidity": "Humidity",
+    "wind": "Wind & Gusts",
+    "pressure": "Pressure",
+    "precipitation": "Precipitation",
+    "forecast7d": "7-Day Forecast",
+    "iotTitle": "Virtual IoT Hardware Telemetry",
+    "iotSubtitle": "Live 5s stream (Soil Probe + Coastal Buoy + Barometer)"
+  },
+  "farmer": {
+    "title": "North Karnataka Farmer & Drought Advisory Hub",
+    "droughtMeter": "Drought & Irrigation Meter",
+    "soilMoisture": "Root-Zone Soil Moisture",
+    "sprayWindow": "Pesticide Spraying Window",
+    "heatHailGuard": "Heatwave & Unseasonal Rain Guard",
+    "daysSinceRain": "Days Since Significant Rain",
+    "rain30d": "30-Day Cumulative Rain",
+    "et0": "Daily Evapotranspiration (ET₀)",
+    "safeSpray": "Safe to Spray",
+    "avoidSpray": "Do Not Spray",
+    "districtTable": "North Karnataka District Status"
+  },
+  "globe": {
+    "focusNK": "Focus: North Karnataka Drought",
+    "rainRadar": "Live Rain Radar",
+    "droughtLayer": "Drought & Soil Stress",
+    "seismicLayer": "Seismic / Tsunami Zones",
+    "sheltersLayer": "Safe Shelters & Water Relief"
+  },
+  "emergency": {
+    "title": "Offline Disaster Survival Kit & Helplines",
+    "subtitle": "Available 100% offline during cellular & power blackouts"
+  },
+  "demo": {
+    "title": "Exhibition Live Simulator",
+    "droughtBtn": "Simulate North Karnataka Severe Drought",
+    "tsunamiBtn": "Simulate Tsunami Warning (Red Alert + Siren)",
+    "hailBtn": "Simulate Unseasonal Hailstorm / Crop Alert",
+    "resetBtn": "Reset to Live Data"
+  }
+}
