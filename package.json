@@ -1,0 +1,14 @@
+{
+  "name": "weather-early-warning-pwa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smart Weather, North Karnataka Drought & Disaster Early Warning PWA",
+  "scripts": {
+    "dev": "concurrently -n \"SERVER,CLIENT\" -c \"cyan,green\" \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "start": "npm --prefix server run start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
