@@ -9,8 +9,13 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/icon-192.svg', 'icons/icon-192.png', 'icons/icon-512.png'],
+      devOptions: {
+        enabled: true,
+      },
+      includeAssets: ['icons/icon-192.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/slide_logo (1).png'],
       manifest: {
+        id: '/',
+        scope: '/',
         name: 'BhumiGuard — Weather, Drought & Disaster Early Warning',
         short_name: 'BhumiGuard',
         description:

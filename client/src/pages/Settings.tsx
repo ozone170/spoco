@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, Globe2, MapPin, Volume2, RefreshCw } from 'lucide-react';
+import { Bell, Globe2, MapPin, Volume2, RefreshCw, Smartphone } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useThreatTheme } from '../context/ThreatThemeContext';
 import { subscribeToPushNotifications, triggerEmergencyPush } from '../services/pushNotifications';
@@ -12,7 +12,12 @@ const PRESET_LOCATIONS = [
   { name: 'Karwar Coast', latitude: 14.8136, longitude: 74.1297 },
 ];
 
-export const Settings: React.FC = () => {
+interface SettingsProps {
+  onInstallClick?: () => void;
+  isStandalone?: boolean;
+}
+
+export const Settings: React.FC<SettingsProps> = ({ onInstallClick, isStandalone }) => {
   const { lang, setLang } = useLanguage();
   const {
     location,
@@ -48,6 +53,25 @@ export const Settings: React.FC = () => {
       <h1 className="text-xl font-bold text-white">Settings &amp; Alert Preferences</h1>
 
       {/* Language Selection */}
+      {onInstallClick && !isStandalone && (
+        <div className="glass-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3 border-emerald-500/30">
+          <div className="flex items-center gap-2.5">
+            <Smartphone className="w-5 h-5 text-emerald-400 shrink-0" />
+            <div>
+              <div className="font-bold text-white text-sm">Install BhumiGuard on Mobile</div>
+              <div className="text-xs text-slate-400">Add to home screen for offline Emergency Kit &amp; alerts</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onInstallClick}
+            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer"
+          >
+            Install on Mobile
+          </button>
+        </div>
+      )}
+
       <div className="glass-card rounded-2xl p-5 space-y-3">
         <div className="flex items-center gap-2 font-bold text-white text-sm">
           <Globe2 className="w-4 h-4 text-sky-400" />

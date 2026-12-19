@@ -13,7 +13,9 @@
   "status": {
     "offlineBanner": "ऑफ़लाइन मोड — अंतिम अपडेट {{mins}} मिनट पहले",
     "online": "लाइव डेटा कनेक्टेड",
-    "installApp": "ऐप इंस्टॉल करें",
+    "installApp": "मोबाइल पर इंस्टॉल करें",
+    "installBannerTitle": "अपने फ़ोन पर भूमिगार्ड इंस्टॉल करें",
+    "installBannerSub": "ऑफ़लाइन आपदा अलर्ट और 3D सूखा मानचित्र तुरंत पाएं।",
     "searchPlaceholder": "शहर या गाँव खोजें...",
     "useMyLocation": "GPS लोकेशन"
   },

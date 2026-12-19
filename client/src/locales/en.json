@@ -13,7 +13,9 @@
   "status": {
     "offlineBanner": "Offline Mode — Last updated {{mins}} mins ago",
     "online": "Live Feed Connected",
-    "installApp": "Install App",
+    "installApp": "Install on Mobile",
+    "installBannerTitle": "Install BhumiGuard on your phone",
+    "installBannerSub": "Get offline disaster alerts, 3D drought map & instant access.",
     "searchPlaceholder": "Search city or village...",
     "useMyLocation": "GPS Locate"
   },

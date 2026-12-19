@@ -12,6 +12,10 @@ import { EmergencyKit } from './pages/EmergencyKit';
 import { AboutUs } from './pages/AboutUs';
 import { Settings } from './pages/Settings';
 import { ExhibitionDemoPanel } from './components/demo/ExhibitionDemoPanel';
+import {
+  InstallGuideModal,
+  InstallNotificationBanner,
+} from './components/pwa/InstallMobilePrompt';
 import { GeoSearchResult, searchLocations } from './services/api';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -24,6 +28,16 @@ const AppShell: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<GeoSearchResult[]>([]);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(() => {
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((window.navigator as any).standalone)
+    );
+  });
+  const [installBannerDismissed, setInstallBannerDismissed] = useState(() => {
+    return localStorage.getItem('bg_install_banner_dismissed') === '1';
+  });
   const logoClickCountRef = useRef(0);
   const logoClickTimerRef = useRef<number | null>(null);
 
@@ -42,15 +56,34 @@ const AppShell: React.FC = () => {
       e.preventDefault();
       setInstallPrompt(e as BeforeInstallPromptEvent);
     };
+    const onInstalled = () => {
+      setIsStandalone(true);
+      setInstallPrompt(null);
+      setInstallGuideOpen(false);
+    };
     window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handler);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
   }, []);
 
   const handleInstallClick = async () => {
-    if (!installPrompt) return;
-    await installPrompt.prompt();
-    await installPrompt.userChoice;
-    setInstallPrompt(null);
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setInstallPrompt(null);
+      }
+      return;
+    }
+    setInstallGuideOpen(true);
+  };
+
+  const handleDismissInstallBanner = () => {
+    setInstallBannerDismissed(true);
+    localStorage.setItem('bg_install_banner_dismissed', '1');
   };
 
   const handleLogoClick = () => {
@@ -109,7 +142,7 @@ const AppShell: React.FC = () => {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         onLogoClick={handleLogoClick}
-        canInstall={!!installPrompt}
+        canInstall={!isStandalone}
         onInstallClick={handleInstallClick}
       />
 
@@ -214,11 +247,11 @@ const AppShell: React.FC = () => {
                 <SettingsIcon className="w-4 h-4" />
               </button>
 
-              {installPrompt && (
+              {!isStandalone && (
                 <button
                   type="button"
                   onClick={handleInstallClick}
-                  className="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                  className="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Install</span>
@@ -226,6 +259,13 @@ const AppShell: React.FC = () => {
               )}
             </div>
           </div>
+
+          <InstallNotificationBanner
+            visible={!isStandalone && !installBannerDismissed}
+            hasNativePrompt={!!installPrompt}
+            onInstallClick={handleInstallClick}
+            onDismiss={handleDismissInstallBanner}
+          />
 
           {isOffline && (
             <div className="max-w-7xl mx-auto mt-2 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-medium">
@@ -243,12 +283,21 @@ const AppShell: React.FC = () => {
           {activeTab === 'history' && <HistoryTrends />}
           {activeTab === 'emergency' && <EmergencyKit />}
           {activeTab === 'about' && <AboutUs />}
-          {activeTab === 'settings' && <Settings />}
+          {activeTab === 'settings' && (
+            <Settings onInstallClick={handleInstallClick} isStandalone={isStandalone} />
+          )}
         </main>
       </div>
 
       <MobileBottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
       <ExhibitionDemoPanel />
+      <InstallGuideModal
+        open={installGuideOpen}
+        isStandalone={isStandalone}
+        hasNativePrompt={!!installPrompt}
+        onClose={() => setInstallGuideOpen(false)}
+        onTriggerNativeInstall={handleInstallClick}
+      />
     </div>
   );
 };
