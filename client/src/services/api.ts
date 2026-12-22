@@ -161,7 +161,13 @@ export interface GeoSearchResult {
   longitude: number;
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE || '';
+const RAW_API_BASE = (
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_BASE ||
+  ''
+).replace(/\/+$/, '');
+
+export const API_ORIGIN = RAW_API_BASE.replace(/\/api$/i, '');
 
 function saveCache<T>(key: string, data: T): void {
   try {
@@ -199,7 +205,7 @@ export function getLastSyncMinutesAgo(): number {
 
 async function fetchWithCache<T>(url: string, cacheKey: string): Promise<{ data: T; fromCache: boolean }> {
   try {
-    const res = await fetch(`${API_BASE}${url}`);
+    const res = await fetch(`${API_ORIGIN}${url}`);
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
@@ -230,14 +236,14 @@ export async function getActiveAlerts(lat: number, lon: number, name: string) {
 }
 
 export async function getTelemetryStream(): Promise<{ latest: TelemetryReading; history: TelemetryReading[] }> {
-  const res = await fetch(`${API_BASE}/api/telemetry/stream`);
+  const res = await fetch(`${API_ORIGIN}/api/telemetry/stream`);
   if (!res.ok) throw new Error('Telemetry unavailable');
   return res.json();
 }
 
 export async function getHistoryComparison(lat: number, lon: number, start: string, end: string) {
   const qs = `lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&start=${start}&end=${end}`;
-  const res = await fetch(`${API_BASE}/api/weather/history?${qs}`);
+  const res = await fetch(`${API_ORIGIN}/api/weather/history?${qs}`);
   if (!res.ok) throw new Error('History unavailable');
   return res.json() as Promise<{
     locationName: string;
@@ -249,7 +255,7 @@ export async function getHistoryComparison(lat: number, lon: number, start: stri
 
 export async function searchLocations(query: string): Promise<GeoSearchResult[]> {
   if (query.trim().length < 2) return [];
-  const res = await fetch(`${API_BASE}/api/weather/geocode?q=${encodeURIComponent(query.trim())}`);
+  const res = await fetch(`${API_ORIGIN}/api/weather/geocode?q=${encodeURIComponent(query.trim())}`);
   if (!res.ok) return [];
   const json = await res.json();
   return json.results || [];
