@@ -16,6 +16,7 @@ app.use(
     origin: [
       'https://spoco-client.vercel.app',
       'https://spoco-client-aditya-sindhes-projects.vercel.app',
+      /^https:\/\/spoco-client.*\.vercel\.app$/,
       'http://localhost:5173',
     ],
     credentials: true,

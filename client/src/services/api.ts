@@ -164,7 +164,9 @@ export interface GeoSearchResult {
 const RAW_API_BASE = (
   import.meta.env.VITE_API_BASE_URL ||
   import.meta.env.VITE_API_BASE ||
-  ''
+  (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app')
+    ? 'https://spoco-weather-server.onrender.com'
+    : '')
 ).replace(/\/+$/, '');
 
 export const API_ORIGIN = RAW_API_BASE.replace(/\/api$/i, '');
