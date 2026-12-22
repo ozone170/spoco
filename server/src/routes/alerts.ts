@@ -9,26 +9,58 @@ const router = Router();
 
 router.get('/active', async (req, res) => {
   try {
-    const lat = Number.isFinite(Number(req.query.lat)) ? Number(req.query.lat) : 16.8302;
-    const lon = Number.isFinite(Number(req.query.lon)) ? Number(req.query.lon) : 75.71;
-    const name = typeof req.query.name === 'string' && req.query.name.trim() ? req.query.name.trim() : 'Vijayapura';
+    const rawLat = Number(req.query.lat);
+    const rawLon = Number(req.query.lon);
+    const lat = Number.isFinite(rawLat) && rawLat >= -90 && rawLat <= 90 ? rawLat : 15.8497;
+    const lon = Number.isFinite(rawLon) && rawLon >= -180 && rawLon <= 180 ? rawLon : 74.4977;
+    const name =
+      typeof req.query.name === 'string' && req.query.name.trim()
+        ? req.query.name.trim()
+        : 'Belagavi';
 
-    const [weather, seismicEvents, drought] = await Promise.all([
+    const [weatherRes, seismicRes, droughtRes] = await Promise.allSettled([
       fetchWeatherBundle(lat, lon, name),
       fetchRecentSeismicEvents(),
       getNorthKarnatakaDrought(),
     ]);
 
-    const assessment = evaluateThreatState(weather, seismicEvents, drought.districts);
+    if (weatherRes.status === 'rejected') {
+      console.error('[Route /alerts/active] Weather fetch rejected:', weatherRes.reason);
+    }
+    if (seismicRes.status === 'rejected') {
+      console.error('[Route /alerts/active] Seismic fetch rejected:', seismicRes.reason);
+    }
+    if (droughtRes.status === 'rejected') {
+      console.error('[Route /alerts/active] Drought fetch rejected:', droughtRes.reason);
+    }
+
+    const weather = weatherRes.status === 'fulfilled' ? weatherRes.value : null;
+    const seismicEvents = seismicRes.status === 'fulfilled' ? seismicRes.value : [];
+    const droughtDistricts =
+      droughtRes.status === 'fulfilled' ? droughtRes.value?.districts ?? [] : [];
+
+    const assessment = evaluateThreatState(weather, seismicEvents, droughtDistricts);
     res.json(assessment);
   } catch (err: any) {
-    res.status(500).json({ error: err?.message || 'Failed to evaluate active alerts' });
+    console.error('[Route /alerts/active] Unexpected error:', err?.message || err);
+    res.json({
+      overallLevel: 'Normal',
+      level: 'Normal',
+      alerts: [],
+      seismicEvents: [],
+      evaluatedAt: new Date().toISOString(),
+    });
   }
 });
 
 router.get('/rules', (_req, res) => {
-  const rules = db.prepare('SELECT * FROM alert_rules ORDER BY id ASC').all();
-  res.json({ rules });
+  try {
+    const rules = db.prepare('SELECT * FROM alert_rules ORDER BY id ASC').all();
+    res.json({ rules });
+  } catch (err: any) {
+    console.error('[Route /alerts/rules] Error:', err?.message || err);
+    res.json({ rules: [] });
+  }
 });
 
 export default router;

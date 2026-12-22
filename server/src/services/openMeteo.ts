@@ -30,6 +30,7 @@ export interface WeatherBundle {
   longitude: number;
   fetchedAt: string;
   isCachedFallback: boolean;
+  stale?: boolean;
   current: {
     temperature: number;
     apparentTemperature: number;
@@ -65,11 +66,82 @@ export interface HistoryComparisonPoint {
   forecastPrecip: number | null;
 }
 
+const CACHE_TTL_MS = 10 * 60 * 1000;
 const weatherCache = new Map<string, { data: WeatherBundle; expiresAt: number }>();
+const inFlightWeather = new Map<string, Promise<WeatherBundle>>();
 const lastDbLogTime = new Map<string, number>();
 
 function cacheKey(lat: number, lon: number): string {
   return `${lat.toFixed(2)},${lon.toFixed(2)}`;
+}
+
+export function buildFallbackWeatherBundle(
+  lat: number,
+  lon: number,
+  locationName: string
+): WeatherBundle {
+  const now = new Date();
+  const hourlyNext48h: HourlyAgriPoint[] = Array.from({ length: 24 }, (_, idx) => {
+    const dt = new Date(now.getTime() + idx * 3600 * 1000);
+    return {
+      time: dt.toISOString().slice(0, 16),
+      temperature: 29,
+      humidity: 48,
+      precipitationProbability: 10,
+      precipitation: 0,
+      windSpeed: 11,
+      soilMoisture0To1cm: 0.16,
+      soilMoisture3To9cm: 0.19,
+      soilTemperature0cm: 30,
+      et0: 0.25,
+    };
+  });
+
+  const dailyForecast7d: DailyForecastPoint[] = Array.from({ length: 7 }, (_, idx) => {
+    const dt = new Date(now.getTime() + idx * 86400 * 1000);
+    return {
+      date: dt.toISOString().slice(0, 10),
+      weatherCode: 1,
+      tempMax: 32,
+      tempMin: 20,
+      precipitationSum: 0,
+      precipitationProbMax: 15,
+      et0: 4.5,
+      windSpeedMax: 14,
+    };
+  });
+
+  return {
+    locationName,
+    latitude: lat,
+    longitude: lon,
+    fetchedAt: now.toISOString(),
+    isCachedFallback: true,
+    stale: true,
+    current: {
+      temperature: 29.0,
+      apparentTemperature: 30.2,
+      humidity: 48,
+      precipitation: 0,
+      weatherCode: 1,
+      pressure: 1012,
+      windSpeed: 11,
+      windGusts: 16,
+      windDirection: 180,
+      soilMoisture0To1cm: 0.16,
+      soilMoisture3To9cm: 0.19,
+      soilTemperature0cm: 30,
+      et0Hourly: 0.25,
+    },
+    agriSummary: {
+      cumulativeRainfall30d: 12.0,
+      avgDailyEt0: 4.5,
+      daysSinceSignificantRain: 14,
+    },
+    hourlyNext48h,
+    dailyForecast7d,
+    dailyPast30d: [],
+  };
 }
 
 export async function fetchWeatherBundle(
@@ -80,45 +152,61 @@ export async function fetchWeatherBundle(
   const key = cacheKey(lat, lon);
   const cached = weatherCache.get(key);
   if (cached && cached.expiresAt > Date.now()) {
-    return { ...cached.data, locationName };
+    return { ...cached.data, locationName, stale: false };
   }
 
-  const url = new URL('https://api.open-meteo.com/v1/forecast');
-  url.searchParams.set('latitude', lat.toString());
-  url.searchParams.set('longitude', lon.toString());
-  url.searchParams.set(
-    'current',
-    'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_gusts_10m,wind_direction_10m'
-  );
-  url.searchParams.set(
-    'hourly',
-    'temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,wind_speed_10m,soil_moisture_0_to_1cm,soil_moisture_3_to_9cm,soil_temperature_0cm,et0_fao_evapotranspiration'
-  );
-  url.searchParams.set(
-    'daily',
-    'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,et0_fao_evapotranspiration,wind_speed_10m_max'
-  );
-  url.searchParams.set('past_days', '30');
-  url.searchParams.set('forecast_days', '7');
-  url.searchParams.set('timezone', 'auto');
-
-  try {
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(9000) });
-    if (!res.ok) {
-      throw new Error(`Open-Meteo HTTP ${res.status}`);
-    }
-    const json = (await res.json()) as any;
-    const bundle = parseOpenMeteoResponse(json, lat, lon, locationName);
-
-    weatherCache.set(key, { data: bundle, expiresAt: Date.now() + 5 * 60 * 1000 });
-    maybeLogToDb(bundle);
-    return bundle;
-  } catch (err) {
-    if (cached) {
-      return { ...cached.data, locationName, isCachedFallback: true };
-    }
-    throw err;
+  const existingFlight = inFlightWeather.get(key);
+  if (existingFlight) {
+    const bundle = await existingFlight;
+    return { ...bundle, locationName };
   }
+
+  const task = (async (): Promise<WeatherBundle> => {
+    const url = new URL('https://api.open-meteo.com/v1/forecast');
+    url.searchParams.set('latitude', lat.toString());
+    url.searchParams.set('longitude', lon.toString());
+    url.searchParams.set(
+      'current',
+      'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_gusts_10m,wind_direction_10m'
+    );
+    url.searchParams.set(
+      'hourly',
+      'temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,wind_speed_10m,soil_moisture_0_to_1cm,soil_moisture_3_to_9cm,soil_temperature_0cm,et0_fao_evapotranspiration'
+    );
+    url.searchParams.set(
+      'daily',
+      'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,et0_fao_evapotranspiration,wind_speed_10m_max'
+    );
+    url.searchParams.set('past_days', '30');
+    url.searchParams.set('forecast_days', '7');
+    url.searchParams.set('timezone', 'auto');
+
+    try {
+      const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) });
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        console.error(`[Open-Meteo] Forecast HTTP ${res.status} for (${key}): ${body.slice(0, 300)}`);
+        throw new Error(`Open-Meteo HTTP ${res.status}`);
+      }
+      const json = (await res.json()) as any;
+      const bundle = parseOpenMeteoResponse(json, lat, lon, locationName);
+
+      weatherCache.set(key, { data: bundle, expiresAt: Date.now() + CACHE_TTL_MS });
+      maybeLogToDb(bundle);
+      return bundle;
+    } catch (err: any) {
+      console.warn(`[Open-Meteo] Fetch failed for (${key}): ${err?.message || err}`);
+      if (cached) {
+        return { ...cached.data, locationName, isCachedFallback: true, stale: true };
+      }
+      return buildFallbackWeatherBundle(lat, lon, locationName);
+    } finally {
+      inFlightWeather.delete(key);
+    }
+  })();
+
+  inFlightWeather.set(key, task);
+  return task;
 }
 
 function parseOpenMeteoResponse(
@@ -127,11 +215,11 @@ function parseOpenMeteoResponse(
   lon: number,
   locationName: string
 ): WeatherBundle {
-  const cur = json.current || {};
-  const hourly = json.hourly || {};
-  const daily = json.daily || {};
+  const cur = json?.current ?? {};
+  const hourly = json?.hourly ?? {};
+  const daily = json?.daily ?? {};
 
-  const times: string[] = daily.time || [];
+  const times: string[] = daily.time ?? [];
   const todayStr = new Date().toISOString().slice(0, 10);
   let todayIdx = times.findIndex((d) => d >= todayStr);
   if (todayIdx === -1) {
@@ -172,7 +260,7 @@ function parseOpenMeteoResponse(
     }
   }
 
-  const hTimes: string[] = hourly.time || [];
+  const hTimes: string[] = hourly.time ?? [];
   const currentIsoHour = (cur.time || new Date().toISOString()).slice(0, 13);
   let startHourIdx = hTimes.findIndex((t) => t.slice(0, 13) >= currentIsoHour);
   if (startHourIdx === -1) {
@@ -203,6 +291,7 @@ function parseOpenMeteoResponse(
     longitude: lon,
     fetchedAt: new Date().toISOString(),
     isCachedFallback: false,
+    stale: false,
     current: {
       temperature: Number(cur.temperature_2m ?? nowHour?.temperature ?? 28),
       apparentTemperature: Number(cur.apparent_temperature ?? cur.temperature_2m ?? 29),
@@ -288,25 +377,34 @@ export async function fetchHistoricalComparison(
   forecastArchiveUrl.searchParams.set('timezone', 'auto');
 
   const [actualRes, forecastRes] = await Promise.allSettled([
-    fetch(archiveUrl.toString(), { signal: AbortSignal.timeout(9000) }),
-    fetch(forecastArchiveUrl.toString(), { signal: AbortSignal.timeout(9000) }),
+    fetch(archiveUrl.toString(), { signal: AbortSignal.timeout(8000) }),
+    fetch(forecastArchiveUrl.toString(), { signal: AbortSignal.timeout(8000) }),
   ]);
 
   let actualJson: any = null;
   let forecastJson: any = null;
 
-  if (actualRes.status === 'fulfilled' && actualRes.value.ok) {
-    actualJson = await actualRes.value.json();
+  if (actualRes.status === 'fulfilled') {
+    if (actualRes.value.ok) {
+      actualJson = await actualRes.value.json();
+    } else {
+      const body = await actualRes.value.text().catch(() => '');
+      console.error(`[Open-Meteo Archive] HTTP ${actualRes.value.status}: ${body.slice(0, 200)}`);
+    }
   }
-  if (forecastRes.status === 'fulfilled' && forecastRes.value.ok) {
-    forecastJson = await forecastRes.value.json();
+  if (forecastRes.status === 'fulfilled') {
+    if (forecastRes.value.ok) {
+      forecastJson = await forecastRes.value.json();
+    } else {
+      const body = await forecastRes.value.text().catch(() => '');
+      console.error(`[Open-Meteo HistForecast] HTTP ${forecastRes.value.status}: ${body.slice(0, 200)}`);
+    }
   }
 
-  const dates: string[] =
-    actualJson?.daily?.time || forecastJson?.daily?.time || [];
+  const dates: string[] = actualJson?.daily?.time ?? forecastJson?.daily?.time ?? [];
 
   const forecastMap = new Map<string, { max: number | null; min: number | null; precip: number | null }>();
-  const fDates: string[] = forecastJson?.daily?.time || [];
+  const fDates: string[] = forecastJson?.daily?.time ?? [];
   fDates.forEach((d, idx) => {
     forecastMap.set(d, {
       max: forecastJson.daily.temperature_2m_max?.[idx] ?? null,
@@ -316,7 +414,7 @@ export async function fetchHistoricalComparison(
   });
 
   const actualMap = new Map<string, { max: number | null; min: number | null; precip: number | null }>();
-  const aDates: string[] = actualJson?.daily?.time || [];
+  const aDates: string[] = actualJson?.daily?.time ?? [];
   aDates.forEach((d, idx) => {
     actualMap.set(d, {
       max: actualJson.daily.temperature_2m_max?.[idx] ?? null,

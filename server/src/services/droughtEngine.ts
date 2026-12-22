@@ -134,6 +134,7 @@ export const NORTH_KARNATAKA_DISTRICTS: DistrictSeed[] = [
 ];
 
 let cachedDistricts: { data: DistrictDroughtStatus[]; expiresAt: number } | null = null;
+let inFlightDrought: Promise<DistrictDroughtStatus[]> | null = null;
 
 function classifyDrought(
   soilMoisturePct: number,
@@ -200,87 +201,108 @@ export async function getNorthKarnatakaDrought(): Promise<{
     return buildSummaryResponse(cachedDistricts.data);
   }
 
-  const results = await Promise.all(
-    NORTH_KARNATAKA_DISTRICTS.map(async (d): Promise<DistrictDroughtStatus> => {
-      try {
-        const bundle = await fetchWeatherBundle(d.lat, d.lon, d.name);
-        const soilMoisturePct = Number((bundle.current.soilMoisture3To9cm * 100).toFixed(1));
-        const soilMoistureTopPct = Number((bundle.current.soilMoisture0To1cm * 100).toFixed(1));
-        const expectedRainfall30dMm = Math.max(
-          25,
-          Number((bundle.agriSummary.avgDailyEt0 * 30 * 0.35).toFixed(1))
-        );
-        const rainfall30dMm = bundle.agriSummary.cumulativeRainfall30d;
-        const rainfallDeficitPct = Math.max(
-          0,
-          Math.min(
-            100,
-            Math.round(((expectedRainfall30dMm - rainfall30dMm) / expectedRainfall30dMm) * 100)
-          )
-        );
+  if (inFlightDrought) {
+    const districts = await inFlightDrought;
+    return buildSummaryResponse(districts);
+  }
 
-        const classified = classifyDrought(
-          soilMoisturePct,
-          rainfallDeficitPct,
-          bundle.agriSummary.avgDailyEt0,
-          bundle.agriSummary.daysSinceSignificantRain
-        );
+  inFlightDrought = (async (): Promise<DistrictDroughtStatus[]> => {
+    try {
+      // Fetch in small batches of 2 to avoid Open-Meteo 429 rate-limits on shared cloud IPs
+      const results: DistrictDroughtStatus[] = [];
+      for (let i = 0; i < NORTH_KARNATAKA_DISTRICTS.length; i += 2) {
+        const batch = NORTH_KARNATAKA_DISTRICTS.slice(i, i + 2);
+        const batchResults = await Promise.all(
+          batch.map(async (d): Promise<DistrictDroughtStatus> => {
+            try {
+              const bundle = await fetchWeatherBundle(d.lat, d.lon, d.name);
+              const soilMoisturePct = Number(((bundle.current?.soilMoisture3To9cm ?? 0.18) * 100).toFixed(1));
+              const soilMoistureTopPct = Number(((bundle.current?.soilMoisture0To1cm ?? 0.15) * 100).toFixed(1));
+              const avgEt0 = bundle.agriSummary?.avgDailyEt0 ?? 4.8;
+              const expectedRainfall30dMm = Math.max(
+                25,
+                Number((avgEt0 * 30 * 0.35).toFixed(1))
+              );
+              const rainfall30dMm = bundle.agriSummary?.cumulativeRainfall30d ?? 12;
+              const rainfallDeficitPct = Math.max(
+                0,
+                Math.min(
+                  100,
+                  Math.round(((expectedRainfall30dMm - rainfall30dMm) / expectedRainfall30dMm) * 100)
+                )
+              );
+              const daysSinceRain = bundle.agriSummary?.daysSinceSignificantRain ?? 14;
 
-        return {
-          id: d.id,
-          name: d.name,
-          knName: d.knName,
-          hiName: d.hiName,
-          latitude: d.lat,
-          longitude: d.lon,
-          primaryCrops: d.primaryCrops,
-          polygon: d.polygon,
-          severity: classified.severity,
-          droughtScore: classified.score,
-          soilMoisturePct,
-          soilMoistureTopPct,
-          soilTempC: Number(bundle.current.soilTemperature0cm.toFixed(1)),
-          rainfall30dMm,
-          expectedRainfall30dMm,
-          rainfallDeficitPct,
-          et0DailyMm: bundle.agriSummary.avgDailyEt0,
-          daysSinceRain: bundle.agriSummary.daysSinceSignificantRain,
-          temperatureC: Number(bundle.current.temperature.toFixed(1)),
-          irrigationAdvice: classified.advice,
-          colorHex: classified.colorHex,
-        };
-      } catch {
-        // Resilient fallback baseline when offline
-        const fallback = classifyDrought(16.2, 62, 5.1, 18);
-        return {
-          id: d.id,
-          name: d.name,
-          knName: d.knName,
-          hiName: d.hiName,
-          latitude: d.lat,
-          longitude: d.lon,
-          primaryCrops: d.primaryCrops,
-          polygon: d.polygon,
-          severity: fallback.severity,
-          droughtScore: fallback.score,
-          soilMoisturePct: 16.2,
-          soilMoistureTopPct: 12.8,
-          soilTempC: 33.4,
-          rainfall30dMm: 14.5,
-          expectedRainfall30dMm: 45,
-          rainfallDeficitPct: 68,
-          et0DailyMm: 5.1,
-          daysSinceRain: 18,
-          temperatureC: 34.2,
-          irrigationAdvice: fallback.advice,
-          colorHex: fallback.colorHex,
-        };
+              const classified = classifyDrought(
+                soilMoisturePct,
+                rainfallDeficitPct,
+                avgEt0,
+                daysSinceRain
+              );
+
+              return {
+                id: d.id,
+                name: d.name,
+                knName: d.knName,
+                hiName: d.hiName,
+                latitude: d.lat,
+                longitude: d.lon,
+                primaryCrops: d.primaryCrops,
+                polygon: d.polygon,
+                severity: classified.severity,
+                droughtScore: classified.score,
+                soilMoisturePct,
+                soilMoistureTopPct,
+                soilTempC: Number((bundle.current?.soilTemperature0cm ?? 31).toFixed(1)),
+                rainfall30dMm,
+                expectedRainfall30dMm,
+                rainfallDeficitPct,
+                et0DailyMm: avgEt0,
+                daysSinceRain,
+                temperatureC: Number((bundle.current?.temperature ?? 30).toFixed(1)),
+                irrigationAdvice: classified.advice,
+                colorHex: classified.colorHex,
+              };
+            } catch {
+              const fallback = classifyDrought(16.2, 62, 5.1, 18);
+              return {
+                id: d.id,
+                name: d.name,
+                knName: d.knName,
+                hiName: d.hiName,
+                latitude: d.lat,
+                longitude: d.lon,
+                primaryCrops: d.primaryCrops,
+                polygon: d.polygon,
+                severity: fallback.severity,
+                droughtScore: fallback.score,
+                soilMoisturePct: 16.2,
+                soilMoistureTopPct: 12.8,
+                soilTempC: 33.4,
+                rainfall30dMm: 14.5,
+                expectedRainfall30dMm: 45,
+                rainfallDeficitPct: 68,
+                et0DailyMm: 5.1,
+                daysSinceRain: 18,
+                temperatureC: 34.2,
+                irrigationAdvice: fallback.advice,
+                colorHex: fallback.colorHex,
+              };
+            }
+          })
+        );
+        results.push(...batchResults);
       }
-    })
-  );
 
-  cachedDistricts = { data: results, expiresAt: Date.now() + 10 * 60 * 1000 };
-  return buildSummaryResponse(results);
+      cachedDistricts = { data: results, expiresAt: Date.now() + 15 * 60 * 1000 };
+      return results;
+    } finally {
+      inFlightDrought = null;
+    }
+  })();
+
+  const finalDistricts = await inFlightDrought;
+  return buildSummaryResponse(finalDistricts);
 }
 
 function buildSummaryResponse(districts: DistrictDroughtStatus[]) {
