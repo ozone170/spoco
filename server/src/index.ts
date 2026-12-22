@@ -14,6 +14,8 @@ const PORT = Number(process.env.PORT) || 5000;
 app.use(
   cors({
     origin: [
+      'https://bhumiguard.vercel.app',
+      /^https:\/\/bhumiguard.*\.vercel\.app$/,
       'https://spoco-client.vercel.app',
       'https://spoco-client-aditya-sindhes-projects.vercel.app',
       /^https:\/\/spoco-client.*\.vercel\.app$/,
@@ -26,6 +28,24 @@ app.use(express.json());
 
 initDatabase();
 startAlertCron();
+
+app.get('/', (_req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'BhumiGuard Weather & Disaster Engine',
+    health: '/api/health',
+    endpoints: [
+      '/api/weather/current',
+      '/api/weather/forecast',
+      '/api/weather/history',
+      '/api/drought/north-karnataka',
+      '/api/alerts/active',
+      '/api/telemetry/stream',
+      '/api/push/public-key',
+    ],
+    time: new Date().toISOString(),
+  });
+});
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', service: 'BhumiGuard Weather & Disaster Engine', time: new Date().toISOString() });
