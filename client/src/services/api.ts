@@ -161,15 +161,18 @@ export interface GeoSearchResult {
   longitude: number;
 }
 
-const RAW_API_BASE = (
-  import.meta.env.VITE_API_BASE_URL ||
-  import.meta.env.VITE_API_BASE ||
-  (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app')
-    ? 'https://spoco-weather-server.onrender.com'
-    : '')
-).replace(/\/+$/, '');
-
-export const API_ORIGIN = RAW_API_BASE.replace(/\/api$/i, '');
+export const API_BASE_URL = (
+  (
+    import.meta.env.VITE_API_BASE_URL ||
+    import.meta.env.VITE_API_BASE ||
+    (import.meta.env.PROD ||
+    (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app'))
+      ? 'https://spoco-weather-server.onrender.com/api'
+      : '/api')
+  )
+    .replace(/\/+$/, '')
+    .replace(/\/api$/i, '') + '/api'
+);
 
 function saveCache<T>(key: string, data: T): void {
   try {
@@ -205,9 +208,9 @@ export function getLastSyncMinutesAgo(): number {
   }
 }
 
-async function fetchWithCache<T>(url: string, cacheKey: string): Promise<{ data: T; fromCache: boolean }> {
+async function fetchWithCache<T>(endpointPath: string, cacheKey: string): Promise<{ data: T; fromCache: boolean }> {
   try {
-    const res = await fetch(`${API_ORIGIN}${url}`);
+    const res = await fetch(`${API_BASE_URL}${endpointPath}`);
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
@@ -225,27 +228,27 @@ async function fetchWithCache<T>(url: string, cacheKey: string): Promise<{ data:
 
 export async function getCurrentWeather(lat: number, lon: number, name: string) {
   const qs = `lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&name=${encodeURIComponent(name)}`;
-  return fetchWithCache<WeatherBundle>(`/api/weather/current?${qs}`, `weather_${lat.toFixed(1)}_${lon.toFixed(1)}`);
+  return fetchWithCache<WeatherBundle>(`/weather/current?${qs}`, `weather_${lat.toFixed(1)}_${lon.toFixed(1)}`);
 }
 
 export async function getNorthKarnatakaDrought() {
-  return fetchWithCache<DroughtResponse>('/api/drought/north-karnataka', 'nk_drought');
+  return fetchWithCache<DroughtResponse>('/drought/north-karnataka', 'nk_drought');
 }
 
 export async function getActiveAlerts(lat: number, lon: number, name: string) {
   const qs = `lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&name=${encodeURIComponent(name)}`;
-  return fetchWithCache<AlertsResponse>(`/api/alerts/active?${qs}`, 'active_alerts');
+  return fetchWithCache<AlertsResponse>(`/alerts/active?${qs}`, 'active_alerts');
 }
 
 export async function getTelemetryStream(): Promise<{ latest: TelemetryReading; history: TelemetryReading[] }> {
-  const res = await fetch(`${API_ORIGIN}/api/telemetry/stream`);
+  const res = await fetch(`${API_BASE_URL}/telemetry/stream`);
   if (!res.ok) throw new Error('Telemetry unavailable');
   return res.json();
 }
 
 export async function getHistoryComparison(lat: number, lon: number, start: string, end: string) {
   const qs = `lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&start=${start}&end=${end}`;
-  const res = await fetch(`${API_ORIGIN}/api/weather/history?${qs}`);
+  const res = await fetch(`${API_BASE_URL}/weather/history?${qs}`);
   if (!res.ok) throw new Error('History unavailable');
   return res.json() as Promise<{
     locationName: string;
@@ -257,7 +260,7 @@ export async function getHistoryComparison(lat: number, lon: number, start: stri
 
 export async function searchLocations(query: string): Promise<GeoSearchResult[]> {
   if (query.trim().length < 2) return [];
-  const res = await fetch(`${API_ORIGIN}/api/weather/geocode?q=${encodeURIComponent(query.trim())}`);
+  const res = await fetch(`${API_BASE_URL}/weather/geocode?q=${encodeURIComponent(query.trim())}`);
   if (!res.ok) return [];
   const json = await res.json();
   return json.results || [];

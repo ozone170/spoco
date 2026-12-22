@@ -1,4 +1,4 @@
-import { API_ORIGIN } from './api';
+import { API_BASE_URL } from './api';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -26,7 +26,7 @@ export async function subscribeToPushNotifications(): Promise<boolean> {
 
   try {
     const registration = await navigator.serviceWorker.ready;
-    const keyRes = await fetch(`${API_ORIGIN}/api/push/public-key`);
+    const keyRes = await fetch(`${API_BASE_URL}/push/public-key`);
     if (!keyRes.ok) return false;
     const { publicKey } = await keyRes.json();
     if (!publicKey) return false;
@@ -39,7 +39,7 @@ export async function subscribeToPushNotifications(): Promise<boolean> {
       });
     }
 
-    await fetch(`${API_ORIGIN}/api/push/subscribe`, {
+    await fetch(`${API_BASE_URL}/push/subscribe`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(subscription.toJSON()),
@@ -53,7 +53,7 @@ export async function subscribeToPushNotifications(): Promise<boolean> {
 export async function triggerEmergencyPush(title: string, body: string): Promise<void> {
   // 1. Fire backend Web Push to all subscribed devices
   try {
-    await fetch(`${API_ORIGIN}/api/push/test`, {
+    await fetch(`${API_BASE_URL}/push/test`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title, body }),

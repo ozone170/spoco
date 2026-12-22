@@ -42,6 +42,10 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
+        navigateFallbackDenylist: [/^\/api/],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/api\.open-meteo\.com\/.*/i,
@@ -49,14 +53,6 @@ export default defineConfig({
             options: {
               cacheName: 'open-meteo-cache',
               expiration: { maxEntries: 30, maxAgeSeconds: 3600 },
-            },
-          },
-          {
-            urlPattern: /\/api\/(weather|drought|alerts)\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'bhumiguard-api-cache',
-              expiration: { maxEntries: 40, maxAgeSeconds: 3600 },
             },
           },
         ],
